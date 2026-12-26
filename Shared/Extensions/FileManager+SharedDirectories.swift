@@ -14,12 +14,20 @@ public extension FileManager
         #if os(tvOS)
         return self.cachesDirectory
         #else
-        guard let appGroup = Bundle.main.altstoreAppGroup else {
+        if let appGroup = Bundle.main.altstoreAppGroup,
+           let sharedDirectoryURL = self.containerURL(forSecurityApplicationGroupIdentifier: appGroup) {
+            return sharedDirectoryURL
+        }
+
+        // Fallback for certificate-signed installs where the App Group
+        // entitlement is missing or mismatched: use a private directory
+        // inside the app sandbox so the app can still launch and sign in.
+        guard let supportDirectory = self.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
             return nil
         }
-        
-        let sharedDirectoryURL = self.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
-        return sharedDirectoryURL
+        let fallbackDirectoryURL = supportDirectory.appendingPathComponent("AltStoreShared", isDirectory: true)
+        try? self.createDirectory(at: fallbackDirectoryURL, withIntermediateDirectories: true, attributes: nil)
+        return fallbackDirectoryURL
         #endif
     }
     
