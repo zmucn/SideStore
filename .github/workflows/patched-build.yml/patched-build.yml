@@ -1,0 +1,56 @@
+name: Patched SideStore Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Patch SideSign (name the app in every sign-in)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("Dependencies/SideSign/Sources/DeveloperPortal/Authentication.swift")
+          s = p.read_text()
+          a = '            "bootstrap": true,\n'
+          assert a in s, "anchor bootstrap missing"
+          s = s.replace(a, a + '            "capp": "Xcode",\n', 1)
+          b = '            "User-Agent": h.grandSlam.userAgent,\n            "Connection": "close"\n'
+          assert b in s, "anchor auth headers missing"
+          s = s.replace(b, '            "User-Agent": h.grandSlam.userAgent,\n            "X-Apple-Client-App-Name": "Xcode",\n            "Connection": "close"\n', 1)
+          c = '            "X-Apple-App-Info": h.grandSlam.authApp,\n            "X-Xcode-Version": context.xcodeVersion,\n'
+          assert c in s, "anchor 2fa headers missing"
+          s = s.replace(c, '            "X-Apple-App-Info": h.grandSlam.authApp,\n            "X-Apple-Client-App-Name": "Xcode",\n            "X-Xcode-Version": context.xcodeVersion,\n', 1)
+          p.write_text(s)
+          print("SideSign patched: capp + X-Apple-Client-App-Name")
+          PY
+
+      - name: Install build tools
+        run: brew install ldid xcbeautify
+
+      - name: Setup Xcode
+        uses: maxim-lobanov/setup-xcode@v1.7.0
+        with:
+          xcode-version: "27.2"
+
+      - name: Build SideStore
+        run: |
+          mkdir -p build/logs
+          python3 scripts/ci/workflow.py build
+
+      - name: Upload ipa
+        uses: actions/upload-artifact@v7
+        with:
+          name: SideStore-patched-ipa
+          path: SideStore.ipa
+          if-no-files-found: error
