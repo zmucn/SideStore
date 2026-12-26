@@ -1,0 +1,36 @@
+workflows:
+  sidestore-patched:
+    name: Patched SideStore Build
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      xcode: 26.6
+    scripts:
+      - name: Init submodules
+        script: git submodule update --init --recursive
+      - name: Patch SideSign (name the app in every sign-in)
+        script: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("Dependencies/SideSign/Sources/DeveloperPortal/Authentication.swift")
+          s = p.read_text()
+          a = '            "bootstrap": true,\n'
+          assert a in s
+          s = s.replace(a, a + '            "capp": "Xcode",\n            "cbid": "com.apple.dt.Xcode",\n', 1)
+          b = '            "User-Agent": h.grandSlam.userAgent,\n            "Connection": "close"\n'
+          assert b in s
+          s = s.replace(b, '            "User-Agent": h.grandSlam.userAgent,\n            "X-Apple-Client-App-Name": "Xcode",\n            "X-Apple-I-Client-Bundle-Id": "com.apple.dt.Xcode",\n            "Connection": "close"\n', 1)
+          c = '            "X-Apple-App-Info": h.grandSlam.authApp,\n            "X-Xcode-Version": context.xcodeVersion,\n'
+          assert c in s
+          s = s.replace(c, '            "X-Apple-App-Info": h.grandSlam.authApp,\n            "X-Apple-Client-App-Name": "Xcode",\n            "X-Apple-I-Client-Bundle-Id": "com.apple.dt.Xcode",\n            "X-Xcode-Version": context.xcodeVersion,\n', 1)
+          p.write_text(s)
+          print("SideSign patched: capp/cbid + app name/bundle id headers")
+          PY
+      - name: Install build tools
+        script: brew install ldid xcbeautify
+      - name: Build SideStore
+        script: |
+          mkdir -p build/logs
+          python3 scripts/ci/workflow.py build
+    artifacts:
+      - SideStore.ipa
