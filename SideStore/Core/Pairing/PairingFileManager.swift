@@ -22,7 +22,7 @@ final class PairingFileManager: NSObject {
 
     static var supportedContentTypes: [UTType] {
         var types = AppConstants.Pairing.supportedExtensions.compactMap { UTType(filenameExtension: $0) }
-        types.append(contentsOf: [.propertyList, .xml])
+        types.append(contentsOf: [.propertyList, .xml, .data, .item])
         return types
     }
 
