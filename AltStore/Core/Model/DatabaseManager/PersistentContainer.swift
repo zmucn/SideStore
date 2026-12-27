@@ -110,6 +110,12 @@ open class PersistentContainer: NSPersistentContainer, @unchecked Sendable {
     }
     
     open func loadPersistentStores() async throws {
+        // Idempotent: a retry after a partially successful load must not
+        // add the same store twice (NSCocoaErrorDomain 134081).
+        if !self.persistentStoreCoordinator.persistentStores.isEmpty {
+            self.configure(self.viewContext, parent: nil)
+            return
+        }
         #if !os(tvOS)
         guard FileManager.default.altstoreSharedDirectory != nil else {
             throw DatabaseError.missingAppGroup(
