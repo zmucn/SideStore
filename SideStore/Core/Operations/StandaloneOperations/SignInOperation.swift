@@ -144,24 +144,45 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
     
     private func signIn(appleID: String, password: String) async throws -> (ALTAccount, ALTAppleAPISession) {
         self.appleIDEmailAddress = appleID
-        
-        let anisetteData = try await self.getAnisetteData()
         let handler = self.signInHandler
-        
         let xcodeVersion = await AnisetteConfigManager.shared.resolvedXcodeVersion()
 
-        let (account, session) = try await AuthManager.shared.signIn(
-            appleID: appleID,
-            password: password,
-            anisetteData: anisetteData,
-            xcodeVersion: xcodeVersion,
-            accountRepairHandler: { url, message in
-                await handler.accountRepair(url: url, message: message)
-            },
-            verificationHandler: { request in
-                try await handler.verificationCode(for: request)
+        // Apple rejects most newly generated anisette identities with
+        // -29004 (environment mismatch). Rotate to a fresh identity and
+        // retry, like SideInstaller does, up to 20 attempts.
+        var lastError: Error?
+        for attempt in 1...20 {
+            do {
+                let anisetteData = try await self.getAnisetteData()
+                let (account, session) = try await AuthManager.shared.signIn(
+                    appleID: appleID,
+                    password: password,
+                    anisetteData: anisetteData,
+                    xcodeVersion: xcodeVersion,
+                    accountRepairHandler: { url, message in
+                        await handler.accountRepair(url: url, message: message)
+                    },
+                    verificationHandler: { request in
+                        try await handler.verificationCode(for: request)
+                    }
+                )
+                return try await self.finishSignIn(account: account, session: session, appleID: appleID, password: password)
+            } catch {
+                lastError = error
+                let description = "\(error) \(error.localizedDescription)"
+                guard description.contains("-29004") || description.contains("29004") else {
+                    throw error
+                }
+                self.debugLog("[SignInOperation] -29004 on attempt \(attempt), rotating anisette identity...")
+                AnisetteConfigManager.shared.anisetteIdentifier = UUID().uuidString
+                AnisetteConfigManager.shared.anisetteAdiBlob = nil
+                AnisetteDataManager.shared.clearCache()
             }
-        )
+        }
+        throw lastError ?? OperationError.cancelled
+    }
+
+    private func finishSignIn(account: ALTAccount, session: ALTAppleAPISession, appleID: String, password: String) async throws -> (ALTAccount, ALTAppleAPISession) {
         
         AuthManager.shared.adsid = session.dsid
         AuthManager.shared.xcodeToken = session.authToken
