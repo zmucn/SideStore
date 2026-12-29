@@ -12,7 +12,7 @@ jobs:
       - run:
           name: Patch SideSign (name the app in every sign-in)
           command: |
-            python3 - <<'PY'
+            python3 - \<<'PY'
             from pathlib import Path
             p = Path("Dependencies/SideSign/Sources/DeveloperPortal/Authentication.swift")
             s = p.read_text()
