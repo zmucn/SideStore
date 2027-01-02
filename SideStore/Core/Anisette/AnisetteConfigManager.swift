@@ -140,7 +140,7 @@ public actor AnisetteConfigManager {
         // Apple refuses most new anisette identities provisioned without a serial
         // number (-29004 since 2026-12-20); default to a placeholder serial like
         // SideInstaller 2.7.3 / iLoader so the first identity is accepted.
-        let resolvedSerialNumber = (udSerialNumber?.isEmpty == false ? udSerialNumber : fileConfig?.customSerialNumber) ?? "C02000000000"
+        let resolvedSerialNumber = (udSerialNumber?.isEmpty == false ? udSerialNumber : fileConfig?.customSerialNumber) ?? "C02000010000"
         let resolvedRoutingInfo  = (udRoutingInfo?.isEmpty == false ? udRoutingInfo : fileConfig?.customRoutingInfo)
 
         return AnisetteConfig(
